@@ -307,7 +307,7 @@ export const App: React.FC = () => {
         <div className="toolbar-left">
           <div className="app-title">
             <FilePlus2 size={16} />
-            <span>图片编排</span>
+            <span>Image manipulate</span>
             {dirty && <span className="dirty-dot" title="有未保存的更改" />}
           </div>
         </div>

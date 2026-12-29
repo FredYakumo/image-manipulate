@@ -1,9 +1,63 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, type IpcMainInvokeEvent } from "electron";
+import fs from "fs";
 import path from "path";
 import { getNativeAddon } from "./native_adapter";
 import type { ExportOptions, SaveOptions, SnapSettings, TransformPatch } from "./types";
 
+const APP_NAME = "Image manipulate";
+app.setName(APP_NAME);
+
 let mainWindow: BrowserWindow | null = null;
+
+function resolveIconPath(): string | undefined {
+  const candidates = [
+    path.join(__dirname, "..", "assets", "icon.png"),
+    path.join(process.resourcesPath ?? "", "assets", "icon.png")
+  ];
+  return candidates.find((p) => p && fs.existsSync(p));
+}
+
+function setupAppMenu(): void {
+  if (process.platform !== "darwin") {
+    Menu.setApplicationMenu(null);
+    return;
+  }
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: APP_NAME,
+      submenu: [
+        { role: "about", label: `关于 ${APP_NAME}` },
+        { type: "separator" },
+        { role: "hide", label: `隐藏 ${APP_NAME}` },
+        { role: "hideOthers", label: "隐藏其他" },
+        { role: "unhide", label: "全部显示" },
+        { type: "separator" },
+        { role: "quit", label: `退出 ${APP_NAME}` }
+      ]
+    },
+    {
+      label: "编辑",
+      submenu: [
+        { role: "undo", label: "撤销" },
+        { role: "redo", label: "重做" },
+        { type: "separator" },
+        { role: "cut", label: "剪切" },
+        { role: "copy", label: "复制" },
+        { role: "paste", label: "粘贴" },
+        { role: "selectAll", label: "全选" }
+      ]
+    },
+    {
+      label: "窗口",
+      submenu: [
+        { role: "minimize", label: "最小化" },
+        { role: "zoom", label: "缩放" },
+        { role: "close", label: "关闭窗口" }
+      ]
+    }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
 
 function assertTrustedSender(event: IpcMainInvokeEvent): void {
   if (!mainWindow || event.sender !== mainWindow.webContents) {
@@ -12,13 +66,15 @@ function assertTrustedSender(event: IpcMainInvokeEvent): void {
 }
 
 function createMainWindow(): void {
+  const iconPath = resolveIconPath();
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 1024,
     minHeight: 680,
     backgroundColor: "#141619",
-    title: "图片编排",
+    title: APP_NAME,
+    icon: iconPath,
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -26,6 +82,11 @@ function createMainWindow(): void {
       nodeIntegration: false,
       sandbox: true
     }
+  });
+
+  mainWindow.on("page-title-updated", (event) => {
+    event.preventDefault();
+    mainWindow?.setTitle(APP_NAME);
   });
 
   const devServerUrl = process.env.VITE_DEV_SERVER_URL;
@@ -214,6 +275,12 @@ function registerIpcHandlers(): void {
 }
 
 app.whenReady().then(() => {
+  app.setName(APP_NAME);
+  setupAppMenu();
+  const iconPath = resolveIconPath();
+  if (process.platform === "darwin" && iconPath && app.dock) {
+    app.dock.setIcon(iconPath);
+  }
   registerIpcHandlers();
   createMainWindow();
 

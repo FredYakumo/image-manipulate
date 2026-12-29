@@ -19,6 +19,25 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
+  "build": {
+    "appId": "com.local.imagemanipulate",
+    "productName": "Image manipulate",
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "native/build/Release/image_manipulate_native.node",
+      "assets/icon.png",
+      "assets/icon.icns",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "native/build/Release/*.node"
+    ],
+    "mac": {
+      "icon": "assets/icon.icns",
+      "category": "public.app-category.graphics-design"
+    }
+  },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "@types/react": "^18.3.1",

@@ -108,7 +108,7 @@ namespace imgarr::utils {
     bool write_file_bytes(const std::string &path, std::span<const std::uint8_t> data, std::string &out_error) {
         namespace fs = std::filesystem;
         std::error_code ec;
-        const fs::path target_path(path);
+        const fs::path target_path = fs::u8path(path);
         const fs::path parent_dir = target_path.parent_path();
         if (!parent_dir.empty() && !fs::exists(parent_dir, ec)) {
             fs::create_directories(parent_dir, ec);
@@ -118,11 +118,11 @@ namespace imgarr::utils {
             }
         }
 
-        const fs::path tmp_path = target_path.string() + ".tmp_imgarr";
+        const auto tmp_path = fs::u8path(path + ".tmp_imgarr");
         {
             std::ofstream file(tmp_path, std::ios::binary | std::ios::trunc);
             if (!file.is_open()) {
-                out_error = "无法写入临时文件: " + tmp_path.string();
+                out_error = "无法写入临时文件: " + path + ".tmp_imgarr";
                 return false;
             }
             if (!data.empty()) {
@@ -131,7 +131,7 @@ namespace imgarr::utils {
             }
             file.flush();
             if (!file.good()) {
-                out_error = "写入文件数据失败: " + tmp_path.string();
+                out_error = "写入文件数据失败: " + path + ".tmp_imgarr";
                 file.close();
                 fs::remove(tmp_path, ec);
                 return false;

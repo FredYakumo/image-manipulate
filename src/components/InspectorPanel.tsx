@@ -39,7 +39,20 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onViewExif,
   onStripExif
 }) => {
+  const selection = new Set(selectedIds);
   const orderedLayers = [...items].sort((a, b) => b.zIndex - a.zIndex);
+
+  const matchProperty = (field: "x" | "y" | "width" | "height", basis: "first" | "min" | "max") => {
+    if (!selectedItem) return;
+    const selected = items.filter((item) => selection.has(item.id));
+    const value = basis === "first"
+      ? selectedItem[field]
+      : Math[basis](...selected.map((item) => item[field]));
+
+    for (const item of selected) {
+      if (item[field] !== value) onUpdateTransform(item.id, { [field]: value });
+    }
+  };
 
   const handleNumberChange = (field: keyof TransformPatch, raw: string) => {
     if (!selectedItem) return;
@@ -61,7 +74,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             <div className="panel-empty">暂无图片</div>
           ) : (
             orderedLayers.map((item) => {
-              const active = selectedIds.includes(item.id);
+              const active = selection.has(item.id);
               return (
                 <div
                   key={item.id}
@@ -104,20 +117,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             <span>位置与尺寸</span>
             <span className="section-count">已选 {selectedIds.length} 张</span>
           </div>
-          <div className="prop-grid">
+          <div className="match-grid">
             {(["x", "y", "width", "height"] as const).map((field) => (
-              <button
-                key={field}
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => {
-                  for (const id of selectedIds.slice(1)) {
-                    onUpdateTransform(id, { [field]: selectedItem[field] });
-                  }
-                }}
-              >
-                same {field}
-              </button>
+              <React.Fragment key={field}>
+                {(["first", "min", "max"] as const).map((basis) => (
+                  <button
+                    key={basis}
+                    type="button"
+                    className="btn btn-secondary"
+                    aria-label={`same ${field} (${basis})`}
+                    title={basis === "first" ? selectedItem.name : `same ${field} (${basis})`}
+                    onClick={() => matchProperty(field, basis)}
+                  >
+                    {basis === "first" ? `same ${field}` : basis}
+                  </button>
+                ))}
+              </React.Fragment>
             ))}
           </div>
           <div className="prop-hint layer-name" title={selectedItem.name}>

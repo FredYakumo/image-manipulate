@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, type IpcMainInvokeEvent } fr
 import fs from "fs";
 import path from "path";
 import { getNativeAddon } from "./native_adapter";
-import { getLastImageDirectory, updateSettings } from "./utils/settings";
+import { getLastImageDirectory, getSnapPreferences, updateSettings } from "./utils/settings";
 import type { ExportOptions, SaveOptions, SnapSettings, TransformPatch } from "./types";
 
 const APP_NAME = "Image manipulate";
@@ -104,6 +104,7 @@ function createMainWindow(): void {
 
 function registerIpcHandlers(): void {
   const addon = getNativeAddon();
+  addon.updateSnapSettings(getSnapPreferences());
 
   ipcMain.handle("canvas:open-files", async (event) => {
     assertTrustedSender(event);
@@ -177,7 +178,9 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("canvas:update-snap-settings", (event, settings: Partial<SnapSettings>) => {
     assertTrustedSender(event);
-    return addon.updateSnapSettings(settings);
+    const next = addon.updateSnapSettings(settings);
+    updateSettings({ snapToGrid: next.snapToGrid, snapToImages: next.snapToImages });
+    return next;
   });
 
   ipcMain.handle(

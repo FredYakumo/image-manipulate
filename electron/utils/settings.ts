@@ -4,6 +4,8 @@ import path from "path";
 
 interface AppSettings {
   lastImageDirectory?: string;
+  snapToGrid?: boolean;
+  snapToImages?: boolean;
 }
 
 function settingsPath(): string {
@@ -18,6 +20,19 @@ function readSettings(): AppSettings {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
     throw error;
+  }
+}
+
+export function getSnapPreferences(): Pick<AppSettings, "snapToGrid" | "snapToImages"> {
+  try {
+    const { snapToGrid, snapToImages } = readSettings();
+    return {
+      ...(typeof snapToGrid === "boolean" && { snapToGrid }),
+      ...(typeof snapToImages === "boolean" && { snapToImages })
+    };
+  } catch (error) {
+    console.warn("Could not restore snap preferences", error);
+    return {};
   }
 }
 

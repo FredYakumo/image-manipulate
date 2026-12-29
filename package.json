@@ -12,7 +12,7 @@
     "electron:dist": "node --experimental-strip-types scripts/electron-dist.ts",
     "postinstall": "npm run electron:dist",
     "dev:renderer": "vite",
-    "start": "npm run electron:dist && electron .",
+    "start": "pnpm run electron:dist && pnpm run build && electron .",
     "dist": "pnpm run electron:dist && pnpm run build && electron-builder"
   },
   "dependencies": {

@@ -1,5 +1,28 @@
 cmake_minimum_required(VERSION 3.20)
+
+if(WIN32 AND NOT CMAKE_TOOLCHAIN_FILE AND NOT DEFINED ENV{CMAKE_TOOLCHAIN_FILE})
+    set(VCPKG_ROOT "$ENV{VCPKG_ROOT}")
+    if(NOT VCPKG_ROOT)
+        execute_process(
+            COMMAND "$ENV{ProgramFiles\(x86\)}/Microsoft Visual Studio/Installer/vswhere.exe"
+                -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.Vcpkg
+                -property installationPath
+            OUTPUT_VARIABLE VS_DIR OUTPUT_STRIP_TRAILING_WHITESPACE
+        )
+        set(VCPKG_ROOT "${VS_DIR}/VC/vcpkg")
+    endif()
+    file(TO_CMAKE_PATH "${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" CMAKE_TOOLCHAIN_FILE)
+    if(NOT EXISTS "${CMAKE_TOOLCHAIN_FILE}")
+        message(FATAL_ERROR "Install the Visual Studio vcpkg component or set VCPKG_ROOT")
+    endif()
+    set(VCPKG_TARGET_TRIPLET "${NODE_ARCH}-windows-static-md" CACHE STRING "vcpkg triplet")
+endif()
+
 project(image_manipulate_native LANGUAGES C CXX)
+
+if(MSVC AND VCPKG_TARGET_TRIPLET MATCHES "-static-md$")
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+endif()
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,8 +33,15 @@ if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS deployment version")
 endif()
 
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(CODECS REQUIRED IMPORTED_TARGET libpng libjpeg libwebp libtiff-4)
+if(WIN32)
+    find_package(PNG REQUIRED)
+    find_package(JPEG REQUIRED)
+    find_package(WebP CONFIG REQUIRED)
+    find_package(TIFF REQUIRED)
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(CODECS REQUIRED IMPORTED_TARGET libpng libjpeg libwebp libtiff-4)
+endif()
 
 # Locate node-addon-api headers relative to project root
 execute_process(
@@ -53,14 +83,16 @@ if(APPLE)
             target_link_libraries(image_manipulate_core PUBLIC "${CODEC_${lib}}")
         endif()
     endforeach()
+elseif(WIN32)
+    target_link_libraries(image_manipulate_core PUBLIC PNG::PNG JPEG::JPEG WebP::webp TIFF::TIFF)
 else()
     target_link_libraries(image_manipulate_core PUBLIC PkgConfig::CODECS)
 endif()
-target_compile_options(image_manipulate_core PRIVATE
-    -Wall
-    -Wextra
-    -Wpedantic
-)
+if(MSVC)
+    target_compile_options(image_manipulate_core PUBLIC /utf-8 /EHsc)
+else()
+    target_compile_options(image_manipulate_core PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
 # Node-API addon shared library (.node)
 add_library(${PROJECT_NAME} SHARED

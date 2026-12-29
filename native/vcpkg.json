@@ -1,0 +1,9 @@
+{
+  "builtin-baseline": "2d936b0c73f29bed136514e801335c74c2779203",
+  "dependencies": [
+    "libpng",
+    "libjpeg-turbo",
+    { "name": "libwebp", "default-features": false },
+    { "name": "tiff", "default-features": false, "features": ["jpeg", "zip"] }
+  ]
+}

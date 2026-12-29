@@ -105,7 +105,7 @@ function isReady(dir: string): boolean {
 }
 
 async function extractZip(zipFile: string, dir: string): Promise<void> {
-    const require = createRequire(electronPackageFile);
+    const require = createRequire(path.join(installedElectronDir, 'package.json'));
     const extractorPath = require.resolve('@electron-internal/extract-zip');
     const extractor = (await import(pathToFileURL(extractorPath).href)) as {
         extract: (source: string, options: { dir: string }) => Promise<void>;
@@ -113,6 +113,7 @@ async function extractZip(zipFile: string, dir: string): Promise<void> {
     await extractor.extract(zipFile, { dir });
 }
 
+const installedElectronDir = realpathSync(electronDir);
 const sharedRoot = defaultSharedRoot();
 const sharedDir = path.join(sharedRoot, `v${version}-${platform}-${arch}`);
 
@@ -147,8 +148,9 @@ if (!isReady(sharedDir)) {
     }
 }
 
-const installedElectronDir = realpathSync(electronDir);
 const distLink = path.join(installedElectronDir, 'dist');
-rmSync(distLink, { recursive: true, force: true });
-symlinkSync(sharedDir, distLink, 'dir');
+if (!existsSync(distLink) || realpathSync(distLink) !== realpathSync(sharedDir)) {
+    rmSync(distLink, { recursive: true, force: true });
+    symlinkSync(sharedDir, distLink, process.platform === 'win32' ? 'junction' : 'dir');
+}
 writeFileSync(path.join(installedElectronDir, 'path.txt'), platformPath);

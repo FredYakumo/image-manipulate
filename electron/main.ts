@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, type IpcMainInvokeEvent } fr
 import fs from "fs";
 import path from "path";
 import { getNativeAddon } from "./native_adapter";
+import { getLastImageDirectory, updateSettings } from "./utils/settings";
 import type { ExportOptions, SaveOptions, SnapSettings, TransformPatch } from "./types";
 
 const APP_NAME = "Image manipulate";
@@ -108,8 +109,11 @@ function registerIpcHandlers(): void {
     assertTrustedSender(event);
     if (!mainWindow) return null;
 
+    const defaultPath = await getLastImageDirectory();
+    if (!mainWindow) return null;
     const result = await dialog.showOpenDialog(mainWindow, {
       title: "添加图片",
+      defaultPath,
       properties: ["openFile", "multiSelections"],
       filters: [
         { name: "图片文件", extensions: ["png", "jpg", "jpeg", "webp", "tif", "tiff"] }
@@ -118,6 +122,7 @@ function registerIpcHandlers(): void {
     if (result.canceled || result.filePaths.length === 0) {
       return null;
     }
+    updateSettings({ lastImageDirectory: path.dirname(result.filePaths[0]) });
 
     const items = [];
     let bounds = addon.getSnapshot(false).bounds;

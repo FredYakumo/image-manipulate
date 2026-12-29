@@ -11,10 +11,7 @@ if(APPLE)
 endif()
 
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(PNG REQUIRED IMPORTED_TARGET libpng)
-pkg_check_modules(JPEG REQUIRED IMPORTED_TARGET libjpeg)
-pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp)
-pkg_check_modules(TIFF REQUIRED IMPORTED_TARGET libtiff-4)
+pkg_check_modules(CODECS REQUIRED IMPORTED_TARGET libpng libjpeg libwebp libtiff-4)
 
 # Locate node-addon-api headers relative to project root
 execute_process(
@@ -44,12 +41,21 @@ add_library(image_manipulate_core STATIC ${CORE_SOURCES})
 target_include_directories(image_manipulate_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
-target_link_libraries(image_manipulate_core PUBLIC
-    PkgConfig::PNG
-    PkgConfig::JPEG
-    PkgConfig::WEBP
-    PkgConfig::TIFF
-)
+if(APPLE)
+    # Keep Homebrew paths out of distributed binaries.
+    target_include_directories(image_manipulate_core PUBLIC ${CODECS_STATIC_INCLUDE_DIRS})
+    list(REMOVE_DUPLICATES CODECS_STATIC_LIBRARIES)
+    foreach(lib IN LISTS CODECS_STATIC_LIBRARIES)
+        if(lib MATCHES "^(z|pthread|m)$")
+            target_link_libraries(image_manipulate_core PUBLIC ${lib})
+        else()
+            find_file(CODEC_${lib} NAMES lib${lib}.a HINTS ${CODECS_STATIC_LIBRARY_DIRS} REQUIRED)
+            target_link_libraries(image_manipulate_core PUBLIC "${CODEC_${lib}}")
+        endif()
+    endforeach()
+else()
+    target_link_libraries(image_manipulate_core PUBLIC PkgConfig::CODECS)
+endif()
 target_compile_options(image_manipulate_core PRIVATE
     -Wall
     -Wextra
@@ -81,8 +87,4 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 
 if(APPLE)
     target_link_options(${PROJECT_NAME} PRIVATE "-undefined" "dynamic_lookup")
-    set_target_properties(${PROJECT_NAME} PROPERTIES
-        BUILD_RPATH "/opt/homebrew/lib"
-        INSTALL_RPATH "@loader_path"
-    )
 endif()

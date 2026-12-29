@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type {
   CanvasItemInfo,
   CanvasSnapshot,
@@ -13,10 +13,15 @@ import type {
 } from "./types";
 
 const api = {
-  openImageFiles: (): Promise<{ items: CanvasItemInfo[]; bounds: WorkspaceBounds } | null> =>
+  openImageFiles: (): Promise<{ items: CanvasItemInfo[]; bounds: WorkspaceBounds; failed: number } | null> =>
     ipcRenderer.invoke("canvas:open-files"),
-  addImagePaths: (filePaths: string[]): Promise<{ items: CanvasItemInfo[]; bounds: WorkspaceBounds }> =>
-    ipcRenderer.invoke("canvas:add-paths", filePaths),
+  addImageFiles: async (files: File[]): Promise<{ items: CanvasItemInfo[]; bounds: WorkspaceBounds; failed: number }> => {
+    const sources = await Promise.all(files.map(async (file) => {
+      const path = webUtils.getPathForFile(file);
+      return path || { type: file.type, bytes: await file.arrayBuffer() };
+    }));
+    return ipcRenderer.invoke("canvas:add-files", sources);
+  },
   removeItem: (itemId: string): Promise<WorkspaceBounds> =>
     ipcRenderer.invoke("canvas:remove-item", itemId),
   clearItems: (): Promise<CanvasSnapshot> =>

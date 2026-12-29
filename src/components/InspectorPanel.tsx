@@ -17,7 +17,8 @@ import { formatDimensions } from "../utils/format";
 interface InspectorPanelProps {
   items: CanvasItemInfo[];
   selectedItem: CanvasItemInfo | null;
-  onSelect: (id: string) => void;
+  selectedIds: string[];
+  onSelect: (id: string, toggle?: boolean) => void;
   onUpdateTransform: (id: string, patch: TransformPatch) => void;
   onResetOriginalSize: (id: string) => void;
   onReorder: (id: string, direction: "front" | "back" | "forward" | "backward") => void;
@@ -29,6 +30,7 @@ interface InspectorPanelProps {
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   items,
   selectedItem,
+  selectedIds,
   onSelect,
   onUpdateTransform,
   onResetOriginalSize,
@@ -59,12 +61,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             <div className="panel-empty">暂无图片</div>
           ) : (
             orderedLayers.map((item) => {
-              const active = selectedItem?.id === item.id;
+              const active = selectedIds.includes(item.id);
               return (
                 <div
                   key={item.id}
                   className={`layer-row ${active ? "active" : ""}`}
-                  onClick={() => onSelect(item.id)}
+                  onClick={(e) => onSelect(item.id, e.shiftKey)}
                 >
                   <div className="layer-thumb">
                     {item.previewDataUrl && <img src={item.previewDataUrl} alt="" />}
@@ -96,7 +98,33 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       </section>
 
       {/* Selected item properties */}
-      {selectedItem ? (
+      {selectedItem && selectedIds.length > 1 ? (
+        <section className="panel-section">
+          <div className="section-header">
+            <span>位置与尺寸</span>
+            <span className="section-count">已选 {selectedIds.length} 张</span>
+          </div>
+          <div className="prop-grid">
+            {(["x", "y", "width", "height"] as const).map((field) => (
+              <button
+                key={field}
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  for (const id of selectedIds.slice(1)) {
+                    onUpdateTransform(id, { [field]: selectedItem[field] });
+                  }
+                }}
+              >
+                same {field}
+              </button>
+            ))}
+          </div>
+          <div className="prop-hint layer-name" title={selectedItem.name}>
+            基准图片：{selectedItem.name}
+          </div>
+        </section>
+      ) : selectedItem ? (
         <>
           <section className="panel-section">
             <div className="section-header">

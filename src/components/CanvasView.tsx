@@ -8,15 +8,15 @@ import { clamp, normalizeAngle, radToDeg, rotateVec } from "../utils/geometry";
 interface CanvasViewProps {
   items: CanvasItemInfo[];
   bounds: WorkspaceBounds;
-  selectedId: string | null;
+  selectedIds: string[];
   snapSettings: SnapSettings;
-  onSelect: (id: string | null) => void;
+  onSelect: (id: string | null, toggle?: boolean) => void;
   onLocalTransform: (id: string, patch: Partial<CanvasItemInfo>) => void;
   onCommitTransform: (id: string, patch: TransformPatch) => void;
   onToggleSnapGrid: () => void;
   onToggleSnapImages: () => void;
   onOpenFiles: () => void;
-  onDropFiles: (paths: string[]) => void;
+  onDropFiles: (files: File[]) => void;
 }
 
 type DragKind =
@@ -59,7 +59,7 @@ const MIN_SIZE = 16;
 export const CanvasView: React.FC<CanvasViewProps> = ({
   items,
   bounds,
-  selectedId,
+  selectedIds,
   snapSettings,
   onSelect,
   onLocalTransform,
@@ -139,6 +139,10 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const beginDrag = (kind: DragKind, e: React.PointerEvent, item?: CanvasItemInfo) => {
     if (e.button !== 0 && kind !== "pan") return;
     e.stopPropagation();
+    if (item && kind === "move" && e.shiftKey) {
+      onSelect(item.id, true);
+      return;
+    }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 
     if (item) {
@@ -377,13 +381,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDraggingFile(false);
-    const files = Array.from(e.dataTransfer.files);
-    const paths = files
-      .map((f) => (f as File & { path?: string }).path)
-      .filter((p): p is string => Boolean(p));
-    if (paths.length > 0) {
-      onDropFiles(paths);
-    }
+    onDropFiles(Array.from(e.dataTransfer.files));
   };
 
   const gridPixelSize = snapSettings.gridSize * zoom;
@@ -436,7 +434,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         {/* Images */}
         {sortedItems.map((item) => {
           if (!item.visible) return null;
-          const isSelected = item.id === selectedId;
+          const isSelected = selectedIds.includes(item.id);
           return (
             <div
               key={item.id}
@@ -461,7 +459,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 />
               )}
 
-              {isSelected && (
+              {isSelected && selectedIds.length > 1 && <div className="selection-overlay" />}
+              {isSelected && selectedIds.length === 1 && (
                 <div className="selection-overlay">
                   {/* Rotation stem and handle */}
                   <div className="rotate-stem" style={{ transform: `translateX(-50%) scale(${1 / zoom})` }}>
@@ -533,7 +532,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           <div className="empty-icon">
             <ImagePlus size={36} strokeWidth={1.5} />
           </div>
-          <p className="empty-title">拖入图片或点击添加开始编排</p>
+          <p className="empty-title">拖入或粘贴图片开始编排</p>
           <p className="empty-subtitle">支持 PNG、JPEG、WebP、TIFF</p>
           <button type="button" className="btn btn-primary" onClick={onOpenFiles}>
             <ImagePlus size={15} />

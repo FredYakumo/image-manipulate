@@ -41,7 +41,19 @@ export const App: React.FC = () => {
   const [items, setItems] = useState<CanvasItemInfo[]>([]);
   const [bounds, setBounds] = useState<WorkspaceBounds>(EMPTY_BOUNDS);
   const [snapSettings, setSnapSettings] = useState<SnapSettings>(DEFAULT_SNAP);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const selectedId = selectedIds[0];
+  const handleSelect = useCallback((id: string | null, toggle = false) => {
+    if (id === null) {
+      setSelectedIds([]);
+    } else if (toggle) {
+      setSelectedIds((prev) => prev.includes(id)
+        ? prev.filter((selected) => selected !== id)
+        : [...prev, id]);
+    } else {
+      setSelectedIds([id]);
+    }
+  }, []);
   const [dirty, setDirty] = useState(false);
 
   const [exportOpen, setExportOpen] = useState(false);
@@ -75,36 +87,41 @@ export const App: React.FC = () => {
       });
   }, [showToast]);
 
-  const handleOpenFiles = useCallback(async () => {
+  const handleImportFiles = useCallback(async (files?: File[]) => {
     try {
-      const res = await api.openImageFiles();
+      if (files && !files.length) return;
+      const res = files ? await api.addImageFiles(files) : await api.openImageFiles();
       if (!res) return;
+      if (res.failed) showToast("error", `${res.failed} 个文件无法导入，请检查图片格式或文件是否损坏`);
+      if (!res.items.length) return;
       setItems((prev) => [...prev, ...res.items]);
       setBounds(res.bounds);
       setDirty(true);
-      if (res.items.length > 0) {
-        setSelectedId(res.items[res.items.length - 1].id);
-      }
-    } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "添加图片失败");
+      setSelectedIds([res.items[res.items.length - 1].id]);
+    } catch {
+      showToast("error", "导入图片失败");
     }
   }, [showToast]);
 
-  const handleDropFiles = useCallback(
-    async (paths: string[]) => {
-      try {
-        const res = await api.addImagePaths(paths);
-        if (res.items.length === 0) return;
-        setItems((prev) => [...prev, ...res.items]);
-        setBounds(res.bounds);
-        setDirty(true);
-        setSelectedId(res.items[res.items.length - 1].id);
-      } catch (err) {
-        showToast("error", err instanceof Error ? err.message : "导入拖入的图片失败");
-      }
-    },
-    [showToast]
-  );
+  const handleOpenFiles = useCallback(() => handleImportFiles(), [handleImportFiles]);
+
+  useEffect(() => {
+    if (exportOpen || exifOpen) return;
+    const handlePaste = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || !event.clipboardData) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select"))) return;
+
+      const files = Array.from(event.clipboardData.files).filter(
+        (file) => file.type.startsWith("image/") || /\.(png|jpe?g|webp|tiff?)$/i.test(file.name)
+      );
+      if (!files.length) return;
+      event.preventDefault();
+      void handleImportFiles(files);
+    };
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+  }, [exportOpen, exifOpen, handleImportFiles]);
 
   const handleLocalTransform = useCallback((id: string, patch: Partial<CanvasItemInfo>) => {
     setItems((prev) =>
@@ -175,7 +192,7 @@ export const App: React.FC = () => {
         const nextBounds = await api.removeItem(id);
         setItems((prev) => prev.filter((item) => item.id !== id));
         setBounds(nextBounds);
-        setSelectedId((prev) => (prev === id ? null : prev));
+        setSelectedIds((prev) => prev.filter((selected) => selected !== id));
         setDirty(true);
       } catch (err) {
         showToast("error", err instanceof Error ? err.message : "移除图片失败");
@@ -189,7 +206,7 @@ export const App: React.FC = () => {
       const snap = await api.clearItems();
       setItems([]);
       setBounds(snap.bounds);
-      setSelectedId(null);
+      setSelectedIds([]);
       setDirty(false);
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "清空画布失败");
@@ -288,14 +305,14 @@ export const App: React.FC = () => {
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "o") {
         e.preventDefault();
         handleOpenFiles();
-      } else if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selectedIds.length === 1) {
         e.preventDefault();
         handleRemove(selectedId);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleOpenFiles, handleRemove, handleSave, selectedId]);
+  }, [handleOpenFiles, handleRemove, handleSave, selectedId, selectedIds.length]);
 
   const selectedItem = items.find((item) => item.id === selectedId) ?? null;
   const exifItem = items.find((item) => item.id === exifItemId) ?? null;
@@ -362,21 +379,22 @@ export const App: React.FC = () => {
         <CanvasView
           items={items}
           bounds={bounds}
-          selectedId={selectedId}
+          selectedIds={selectedIds}
           snapSettings={snapSettings}
-          onSelect={setSelectedId}
+          onSelect={handleSelect}
           onLocalTransform={handleLocalTransform}
           onCommitTransform={handleCommitTransform}
           onToggleSnapGrid={handleToggleSnapGrid}
           onToggleSnapImages={handleToggleSnapImages}
           onOpenFiles={handleOpenFiles}
-          onDropFiles={handleDropFiles}
+          onDropFiles={handleImportFiles}
         />
 
         <InspectorPanel
           items={items}
           selectedItem={selectedItem}
-          onSelect={setSelectedId}
+          selectedIds={selectedIds}
+          onSelect={handleSelect}
           onUpdateTransform={handleCommitTransform}
           onResetOriginalSize={handleResetOriginalSize}
           onReorder={handleReorder}

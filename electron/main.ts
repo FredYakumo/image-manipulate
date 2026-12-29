@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, type IpcMainInvokeEvent } from "electron";
 import fs from "fs";
 import path from "path";
+import { resolveImageSource, isTemporaryImage, type ImageSource } from "./utils/image_sources";
 import { getNativeAddon } from "./native_adapter";
 import { getLastImageDirectory, getSnapPreferences, updateSettings } from "./utils/settings";
 import type { ExportOptions, SaveOptions, SnapSettings, TransformPatch } from "./types";
@@ -125,27 +126,27 @@ function registerIpcHandlers(): void {
     }
     updateSettings({ lastImageDirectory: path.dirname(result.filePaths[0]) });
 
-    const items = [];
-    let bounds = addon.getSnapshot(false).bounds;
-    for (const filePath of result.filePaths) {
-      const added = await addon.addImageFile(filePath);
-      items.push(added.item);
-      bounds = added.bounds;
-    }
-    return { items, bounds };
+    return importImages(result.filePaths);
   });
 
-  ipcMain.handle("canvas:add-paths", async (event, filePaths: string[]) => {
-    assertTrustedSender(event);
+  async function importImages(sources: ImageSource[]) {
     const items = [];
-    let bounds = addon.getSnapshot(false).bounds;
-    for (const filePath of filePaths) {
-      if (typeof filePath !== "string" || !filePath) continue;
-      const added = await addon.addImageFile(filePath);
-      items.push(added.item);
-      bounds = added.bounds;
+    for (const source of sources) {
+      try {
+        const filePath = await resolveImageSource(source);
+        const added = await addon.addImageFile(filePath);
+        items.push(added.item);
+      } catch {
+        // Keep successfully imported items in sync with the native canvas.
+      }
     }
-    return { items, bounds };
+    return { items, bounds: addon.getSnapshot(false).bounds, failed: sources.length - items.length };
+  }
+
+  ipcMain.handle("canvas:add-files", (event, sources: ImageSource[]) => {
+    assertTrustedSender(event);
+    if (!Array.isArray(sources)) throw new Error("无效的图片列表");
+    return importImages(sources);
   });
 
   ipcMain.handle("canvas:remove-item", (event, itemId: string) => {
@@ -249,7 +250,8 @@ function registerIpcHandlers(): void {
     }
 
     let targetPath = options.targetPath;
-    const needsDialog = Boolean(options.saveAs) || (!targetPath && snap.items.length > 1);
+    const needsDialog = Boolean(options.saveAs) || (!targetPath &&
+      (snap.items.length > 1 || isTemporaryImage(snap.items[0].filePath)));
     if (needsDialog) {
       const defaultName =
         snap.items.length === 1 ? snap.items[0].name : "arranged.png";

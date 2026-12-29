@@ -4,3 +4,4 @@ dist-electron/
 native/build/
 .DS_Store
 *.log
+release/

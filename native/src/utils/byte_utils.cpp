@@ -85,7 +85,7 @@ namespace imgarr::utils {
     }
 
     bool read_file_bytes(const std::string &path, std::vector<std::uint8_t> &out_bytes, std::string &out_error) {
-        std::ifstream file(path, std::ios::binary | std::ios::ate);
+        std::ifstream file(std::filesystem::u8path(path), std::ios::binary | std::ios::ate);
         if (!file.is_open()) {
             out_error = "无法打开文件: " + path;
             return false;

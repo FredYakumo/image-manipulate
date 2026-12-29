@@ -7,7 +7,7 @@
 namespace imgarr::utils {
 
     std::string get_lower_extension(const std::string &path) {
-        std::string ext = std::filesystem::path(path).extension().string();
+        std::string ext = std::filesystem::u8path(path).extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char ch) {
             return static_cast<char>(std::tolower(ch));
         });
@@ -15,7 +15,8 @@ namespace imgarr::utils {
     }
 
     std::string get_filename(const std::string &path) {
-        return std::filesystem::path(path).filename().string();
+        const auto name = std::filesystem::u8path(path).filename().u8string();
+        return {reinterpret_cast<const char *>(name.data()), name.size()};
     }
 
     image::ImageFormat detect_format_from_extension(const std::string &path) {

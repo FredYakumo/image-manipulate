@@ -42,7 +42,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const selection = new Set(selectedIds);
   const orderedLayers = [...items].sort((a, b) => b.zIndex - a.zIndex);
 
-  const matchProperty = (field: "x" | "y" | "width" | "height", basis: "first" | "min" | "max") => {
+  const matchProperty = (
+    field: "x" | "y" | "width" | "height",
+    basis: "first" | "min" | "max",
+    keepRatio = false
+  ) => {
     if (!selectedItem) return;
     const selected = items.filter((item) => selection.has(item.id));
     const value = basis === "first"
@@ -50,7 +54,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       : Math[basis](...selected.map((item) => item[field]));
 
     for (const item of selected) {
-      if (item[field] !== value) onUpdateTransform(item.id, { [field]: value });
+      if (item[field] === value) continue;
+      const patch: TransformPatch = { [field]: value };
+      if (keepRatio && (field === "width" || field === "height")) {
+        const other = field === "width" ? "height" : "width";
+        patch[other] = item[other] * (value / item[field]);
+      }
+      onUpdateTransform(item.id, patch);
     }
   };
 
@@ -133,6 +143,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </button>
                 ))}
               </React.Fragment>
+            ))}
+            {(["height", "width"] as const).map((field) => (
+              <button
+                key={`proportional-${field}`}
+                type="button"
+                className="btn btn-secondary match-proportional"
+                onClick={() => matchProperty(field, "max", true)}
+              >
+                Match maximum {field} (keep ratios)
+              </button>
             ))}
           </div>
           <div className="prop-hint layer-name" title={selectedItem.name}>

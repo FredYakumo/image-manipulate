@@ -12,6 +12,7 @@ import {
   Trash2
 } from "lucide-react";
 import type { CanvasItemInfo, TransformPatch } from "../types";
+import { matchMaximumSize } from "../utils/geometry";
 import { formatDimensions } from "../utils/format";
 
 interface InspectorPanelProps {
@@ -44,8 +45,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   const matchProperty = (
     field: "x" | "y" | "width" | "height",
-    basis: "first" | "min" | "max",
-    keepRatio = false
+    basis: "first" | "min" | "max"
   ) => {
     if (!selectedItem) return;
     const selected = items.filter((item) => selection.has(item.id));
@@ -54,13 +54,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       : Math[basis](...selected.map((item) => item[field]));
 
     for (const item of selected) {
-      if (item[field] === value) continue;
-      const patch: TransformPatch = { [field]: value };
-      if (keepRatio && (field === "width" || field === "height")) {
-        const other = field === "width" ? "height" : "width";
-        patch[other] = item[other] * (value / item[field]);
-      }
-      onUpdateTransform(item.id, patch);
+      if (item[field] !== value) onUpdateTransform(item.id, { [field]: value });
+    }
+  };
+
+  const handleMatchMaximum = (field: "width" | "height") => {
+    const selected = items.filter((item) => selection.has(item.id));
+    for (const { id, patch } of matchMaximumSize(selected, field)) {
+      onUpdateTransform(id, patch);
     }
   };
 
@@ -149,7 +150,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 key={`proportional-${field}`}
                 type="button"
                 className="btn btn-secondary match-proportional"
-                onClick={() => matchProperty(field, "max", true)}
+                title={field === "height" ? "等比缩放，向右推开重叠图片" : "等比缩放，向下推开重叠图片"}
+                onClick={() => handleMatchMaximum(field)}
               >
                 Match maximum {field} (keep ratios)
               </button>
